@@ -7,9 +7,12 @@
 #SBATCH --mem=0
 #SBATCH --output=slurm-%j.out
 #SBATCH --error=slurm-%j.err
-#SBATCH --wckey=edu_res
+#SBATCH --wckey=neup
 #SBATCH --mail-user=jfaulkner31@gatech.edu
 #SBATCH --mail-type=BEGIN,END,FAIL
+
+### OTHER ###
+
 #module purge
 #module load use.exp_ctl
 #module load scale
@@ -22,6 +25,9 @@
 #cat nodelist.txt
 #echo "SLURM_NTASKS=$SLURM_NTASKS"
 #cd "$SLURM_SUBMIT_DIR"
+
+### Running ###
+
 # Run PYTHON ---
 conda activate schemes
 export PYTHONPATH=/home/fauljona/MonteCarloXenon:$PYTHONPATH

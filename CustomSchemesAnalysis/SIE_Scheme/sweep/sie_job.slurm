@@ -7,7 +7,7 @@
 #SBATCH --mem=0
 #SBATCH --output=slurm-%j.out
 #SBATCH --error=slurm-%j.err
-#SBATCH --wckey=edu_res
+#SBATCH --wckey=neup
 #SBATCH --mail-user=jfaulkner31@gatech.edu
 #SBATCH --mail-type=BEGIN,END,FAIL
 #module purge
