@@ -29,6 +29,7 @@
 ### Running ###
 
 # Run PYTHON ---
+conda init
 conda activate schemes
 export PYTHONPATH=/home/fauljona/MonteCarloXenon:$PYTHONPATH
 #python -c "from pytriton.depleter.celiYaml import runCELIFromYAML as run; run(input='$1')"
