@@ -70,8 +70,7 @@ for idx, _ in enumerate(numIter):
 
     src = str(Path(CustomSchemes.__file__).parent / "sie_singlestep_SWEEP.py")
 
-    slurm_src = str(Path(CustomSchemes.__file__).parent / "sie_job.slurm")
-
+    slurm_src = str(Path(CustomSchemes.__file__).parent / "../CustomSchemesAnalysis/SIE_Scheme/sweep/sie_job.slurm")
     dst = Path(folder_name) / "sie_singlestep_SWEEP.py"
 
     lines_to_search = ["STARTING_PARTICLES = None", "NSOLVES = None"]

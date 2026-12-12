@@ -67,12 +67,15 @@ m = [1,2,3,4,5,6]
 f = [1,1,1.5,2.0,4.0]
 n = [100000, 10000, 10000, 10000, 10000] # npg
 sims = 20
+ignoreMList = [4,5,6]
 
 for idx, _ in enumerate(numIter):
   the_num_iter = numIter[idx]
   the_f = f[idx]
   the_npg = n[idx]
   for the_m in m:
+    if the_m in ignoreMList:
+      continue
     for the_sim_num in range(sims):
       folder_name = f"aa{the_m}_f{the_f}_s{the_sim_num+1}_npg{the_npg}"
 
@@ -86,7 +89,7 @@ for idx, _ in enumerate(numIter):
       # The filename
       src = str(Path(CustomSchemes.__file__).parent / "aa_singlestep_SWEEP.py")
 
-      slurm_src = str(Path(CustomSchemes.__file__).parent / "job.slurm")
+      slurm_src = str(Path(CustomSchemes.__file__).parent / "../CustomSchemesAnalysis/SIE_Scheme/sweep/job.slurm")
 
       # Destination
       dst = Path(folder_name) / "aa_singlestep_SWEEP.py"
