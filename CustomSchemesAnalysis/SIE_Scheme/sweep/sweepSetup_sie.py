@@ -8,7 +8,7 @@ def remove_folders():
   m = [1,2,3,4,5,6]
   f = [1,1,1.5,2.0,4.0]
   n = [100000, 10000, 10000, 10000, 10000] # npg
-  sims = 20 
+  sims = 20
 
   for idx, _ in enumerate(numIter):
     the_num_iter = numIter[idx]
@@ -30,7 +30,7 @@ def remove_sie_folders():
     for s in range(sims):
       folder_name = f"sie_s{s+1}_npg{the_npg}_i{the_num_iter}"
       shutil.rmtree(folder_name)
-      
+
 
 
 def copy_replace_lines(filename, lines_to_search, lines_to_write, the_filename):
@@ -70,11 +70,14 @@ for idx, _ in enumerate(numIter):
 
     src = str(Path(CustomSchemes.__file__).parent / "sie_singlestep_SWEEP.py")
 
+    slurm_src = str(Path(CustomSchemes.__file__).parent / "sie_job.slurm")
+
     dst = Path(folder_name) / "sie_singlestep_SWEEP.py"
 
     lines_to_search = ["STARTING_PARTICLES = None", "NSOLVES = None"]
     lines_to_write =  [f"STARTING_PARTICLES = {int(the_npg)}", f"NSOLVES = {the_num_iter}"]
     copy_replace_lines(filename=src, lines_to_search=lines_to_search, lines_to_write=lines_to_write, the_filename=dst)
 
-    copy_replace_lines(filename="sie_job.slurm", lines_to_search=["#SBATCH --job-name=JOB_NAME"],
+
+    copy_replace_lines(filename=slurm_src, lines_to_search=["#SBATCH --job-name=JOB_NAME"],
                          lines_to_write=[f"#SBATCH --job-name={folder_name}"], the_filename=Path(folder_name) / "sie_job.slurm")

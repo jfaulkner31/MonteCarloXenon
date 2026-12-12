@@ -8,7 +8,7 @@ def remove_folders():
   m = [1,2,3,4,5,6]
   f = [1,1,1.5,2.0,4.0]
   n = [100000, 10000, 10000, 10000, 10000] # npg
-  sims = 20 
+  sims = 20
 
   for idx, _ in enumerate(numIter):
     the_num_iter = numIter[idx]
@@ -24,7 +24,7 @@ def remove_folders_except_15():
   m = [1,2,3,4,5,6]
   f = [1,1,2.0,4.0]
   n = [100000, 10000, 10000, 10000] # npg
-  sims = 20 
+  sims = 20
 
   for idx, _ in enumerate(numIter):
     the_num_iter = numIter[idx]
@@ -66,7 +66,7 @@ numIter = [100,100,18,12,7]
 m = [1,2,3,4,5,6]
 f = [1,1,1.5,2.0,4.0]
 n = [100000, 10000, 10000, 10000, 10000] # npg
-sims = 20 
+sims = 20
 
 for idx, _ in enumerate(numIter):
   the_num_iter = numIter[idx]
@@ -86,6 +86,8 @@ for idx, _ in enumerate(numIter):
       # The filename
       src = str(Path(CustomSchemes.__file__).parent / "aa_singlestep_SWEEP.py")
 
+      slurm_src = str(Path(CustomSchemes.__file__).parent / "job.slurm")
+
       # Destination
       dst = Path(folder_name) / "aa_singlestep_SWEEP.py"
 
@@ -96,5 +98,5 @@ for idx, _ in enumerate(numIter):
 
       # Copy the slurm script now
       # shutil.copy(src="job.slurm", dst=Path(folder_name) / "job.slurm")
-      copy_replace_lines(filename="job.slurm", lines_to_search=["#SBATCH --job-name=JOB_NAME"],
+      copy_replace_lines(filename=slurm_src, lines_to_search=["#SBATCH --job-name=JOB_NAME"],
                          lines_to_write=[f"#SBATCH --job-name={folder_name}"], the_filename=Path(folder_name) / "job.slurm")
