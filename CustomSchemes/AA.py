@@ -35,7 +35,7 @@ class Anderson():
     assert isinstance(max_solves, int) | (max_solves is None), "max solves must be an int"
     assert isinstance(dummy_transport, bool) | (dummy_transport is None), "dummy transport must be a bool"
     if mr is not None:
-      assert mr > 1, "mr must be more than 1"
+      assert mr >= 1, "mr must be more than 1"
     if tolerance is not None:
       assert tolerance > 0, "tolerance must be more than 0"
     if max_solves is not None:
