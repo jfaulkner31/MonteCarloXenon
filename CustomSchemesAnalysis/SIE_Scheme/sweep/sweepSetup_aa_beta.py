@@ -39,8 +39,6 @@ def generate_sweep(output_dir: Path = SETUP_DIR) -> tuple[int, int]:
         folder_name = f"aa{the_m}_b{the_beta}_s{the_sim_num+1}_npg{the_npg}"
         variable_beta = the_beta == "variable"
         beta = 1.0 if variable_beta else float(the_beta)
-        # Distinct, reproducible Monte Carlo seeds for all 300 simulations.
-        seed = len(cases) + 1
         python_text = render_template(python_source, {
           "THE_NUMBER_OF_SOLVES = None": f"THE_NUMBER_OF_SOLVES = {num_iter}",
           "THE_ANDERSON_ORDER = None": f"THE_ANDERSON_ORDER = {the_m}",
@@ -48,7 +46,6 @@ def generate_sweep(output_dir: Path = SETUP_DIR) -> tuple[int, int]:
           "THE_STARTING_NPG = None": f"THE_STARTING_NPG = {the_npg}",
           "THE_BETA = 1.0": f"THE_BETA = {beta!r}",
           "THE_VARIABLE_BETA = False": f"THE_VARIABLE_BETA = {variable_beta!r}",
-          "THE_RANDOM_SEED = None": f"THE_RANDOM_SEED = {seed}",
         })
         slurm_text = render_template(slurm_source, {
           "#SBATCH --job-name=JOB_NAME": f"#SBATCH --job-name={folder_name}",
