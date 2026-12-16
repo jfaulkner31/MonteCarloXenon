@@ -17,7 +17,7 @@ openmc.deplete.pool.USE_MULTIPROCESSING=False
 # TODO: make sure that we are handliong chceks and BSO and EOS properly when appending data.
 
 class Anderson():
-  def __init__(self, mr: int = None, tolerance: float = None, max_solves: int = None, dummy_transport = False, scale_npg: float = 1):
+  def __init__(self, mr: int = None, tolerance: float = None, max_solves: int = None, dummy_transport = False, scale_npg: float = 1, beta: float = 1.0, variable_beta: bool = False):
     """
     Anderson acceleration class
 
@@ -29,11 +29,19 @@ class Anderson():
       max number of transport solves in a given step
     dummy_transport : bool
       replaces the transport solver with a dummy variable
+    beta : float
+      Anderson relaxation parameter in (0, 1]; the first step remains unrelaxed
+    variable_beta : bool
+      overrides beta with 1/k for the update producing x_k, restarting each timestep
+      (startup uses 1/1, then AA updates use 1/2, 1/3, ...)
     """
     assert isinstance(mr, int) | (mr is None), "mr must be an int"
     assert isinstance(tolerance, float) | isinstance(tolerance, int)  | (tolerance is None), "tolerance must be a float or an int"
     assert isinstance(max_solves, int) | (max_solves is None), "max solves must be an int"
     assert isinstance(dummy_transport, bool) | (dummy_transport is None), "dummy transport must be a bool"
+    assert isinstance(beta, float), "beta must be a float"
+    assert 0.0 < beta <= 1.0, "beta must be in (0, 1]"
+    assert isinstance(variable_beta, bool), "variable_beta must be a bool"
     if mr is not None:
       assert mr >= 1, "mr must be more than 1"
     if tolerance is not None:
@@ -66,6 +74,8 @@ class Anderson():
     self._scale_npg: float = scale_npg
     self._original_npg: int = None
     self._mr = mr
+    self._beta = beta
+    self._variable_beta = variable_beta
     self._tolerance = tolerance
     self._max_solves = max_solves
     self._dummy_transport = dummy_transport
@@ -238,6 +248,8 @@ class Anderson():
     self._latest_depletion_output = out._latest_depletion_output
 
     self._mr = out._mr
+    self._beta = getattr(out, "_beta", 1.0)
+    self._variable_beta = getattr(out, "_variable_beta", False)
     self._tolerance = out._tolerance
     self._max_solves = out._max_solves
 
@@ -388,6 +400,8 @@ class Anderson():
     g = []
 
     fx1 = self._solve_iteration(x=x[-1], tidx=tidx, iidx=0, depl_mats=depl_mats, model=model, micro_xs=micro_xs, chain_file=chain_file, dt=dt, power=power, depl_id_list=depl_id_list, time=time)
+    # NOTE / TODO: Keep x1 = f(x0) unrelaxed (beta = 1.0), also the first value of the variable-beta schedule.
+    # Subsequent AA updates use self._beta, or 1/k when self._variable_beta is True.
     x.append(copy.deepcopy(fx1))
     fx.append(copy.deepcopy(fx1))
     g.append(x[1]- x[0])
@@ -557,6 +571,12 @@ class Anderson():
     alpha = self._compute_alpha(time=time, p=p)
     self._latest_alpha[time] = alpha
 
+  def _get_beta(self, k: int) -> float:
+    """Relaxation for x_k within a timestep; x_1 is always unrelaxed."""
+    if k == 1:
+      return 1.0
+    return 1.0 / k if self._variable_beta else self._beta
+
   def _solve_lst_sq(self, G_k: np.ndarray, X_k: np.ndarray, d: tuple, k: int, g: list[ np.ndarray[tuple[int], float] ], x: list[ np.ndarray[tuple[int], float] ], time: float):
     """solves the least squares problem"""
     # Solve least squares: min || G_k gamma - g_k ||_2
@@ -565,8 +585,9 @@ class Anderson():
     gamma_k = np.linalg.lstsq(R, rhs, rcond=None)[0]  # (p,1)
     self._set_latest_gamma(time=time, gamma_k=gamma_k)
 
-    # Get intermediate x_next
-    x_next = x[k-1] + g[k-1] - ((X_k + G_k) @ gamma_k).reshape(d)
+    # Relax the AA update using the unscaled residuals stored in g and G_k.
+    beta = self._get_beta(k=k)
+    x_next = x[k-1] + beta * g[k-1] - ((X_k + beta * G_k) @ gamma_k).reshape(d)
     return copy.deepcopy(x_next)
 
   def _get_depletion_output_name(self, iidx: int, tidx: int) -> str:
@@ -594,10 +615,10 @@ class Anderson():
     """
     Convert the last Anderson 'difference-form' coefficients gamma_k (length p)
     from your update
-        x_next = f(x_{k-1}) - sum_j gamma_j (f_{j}-f_{j-1})
+        x_next = x_{k-1} + beta*g_{k-1} - (X_k + beta*G_k) @ gamma_k
     into the conventional affine weights alpha (length p+1) such that
-        x_next = sum_{i=0}^p alpha_i f(x_{k-1-p+i}),
-    with sum(alpha)=1.
+        x_next = sum_{i=0}^p alpha_i [(1-beta)*x_{k-1-p+i} + beta*f(x_{k-1-p+i})],
+    with sum(alpha)=1 and beta equal to the relaxation used for this update.
 
     Parameters
     ==========
@@ -611,7 +632,7 @@ class Anderson():
     =======
     alpha : ndarray, shape (p+1,)
         Conventional Anderson weights in time order:
-        [weight for oldest f(x), ..., weight for newest f(x)].
+        [weight for oldest (x, f(x)) pair, ..., weight for newest pair].
     """
     gamma_k = copy.deepcopy(self._latest_gamma[time])
     gamma = np.asarray(gamma_k, dtype=float).reshape(-1)
@@ -628,16 +649,19 @@ class Anderson():
     return alpha
 
   def reconstruct_final_x_next_from_alpha(self, time: float):
+    """Reconstruct the relaxed final iterate from matching x and f(x) histories."""
     assert time in self._latest_alpha.keys(), "time is invalid"
     assert time in self.fx.keys(), "time is invalid"
+    assert time in self.x.keys(), "time is invalid"
     alpha = self._latest_alpha[time]
+    beta = self._get_beta(k=self.k[time])
 
-    starting_fx_idx = int(-1) - len(alpha) + 1
+    # Positive indices pair x[i] with f(x[i]), excluding the unevaluated final x.
+    starting_idx = len(self.fx[time]) - len(alpha)
 
     reconstructed_x = np.zeros(len(self.fx[time][0]))
-    for a in alpha:
-      reconstructed_x += self.fx[time][starting_fx_idx] * a
-      starting_fx_idx += 1
+    for i, a in enumerate(alpha, start=starting_idx):
+      reconstructed_x += a * ((1.0 - beta) * self.x[time][i] + beta * self.fx[time][i])
     return reconstructed_x
 
   """
