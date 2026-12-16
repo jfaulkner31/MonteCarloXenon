@@ -53,6 +53,7 @@ class Anderson():
     self._x:  dict[float: list[np.ndarray]] = {} # x is from anderson acceleration
     self._fx: dict[float: list[np.ndarray]] = {} # fx is from solving the transport equation
     self._gx: dict[float: list[np.ndarray]] = {} # gx is just differences in soln's kinda
+    self._rs: dict[float: list[np.ndarray]] = {} # residuals for each time and eachn iteration
     self._k: dict[int] = {}                      # iteration k after solving.
     self._npg: dict[list[int]] = {}                    # number of histories (npg) used to solve each iteration at each timestep
 
@@ -113,6 +114,9 @@ class Anderson():
   @property
   def k(self) -> dict[int]:
     return self._k
+
+  def residual(self, time: float) -> list[float]:
+    return self._rs[time]
 
   def set_depl_output(self, name: openmc.deplete.Results):
     self._latest_depletion_output = name
@@ -373,8 +377,8 @@ class Anderson():
 
   def solve_step(self,
             initial_x: np.ndarray, # initial conditon for fluxes
-            tidx: int,
-            depl_mats: openmc.Materials,
+            tidx: int, # time index for the step
+            depl_mats: openmc.Materials, # materials
             model: openmc.Model,
             micro_xs: list,
             chain_file: str,
@@ -398,6 +402,9 @@ class Anderson():
     x = [copy.deepcopy(initial_x)]
     fx = []
     g = []
+
+    # Setup residuals
+    self._rs[time] = []
 
     fx1 = self._solve_iteration(x=x[-1], tidx=tidx, iidx=0, depl_mats=depl_mats, model=model, micro_xs=micro_xs, chain_file=chain_file, dt=dt, power=power, depl_id_list=depl_id_list, time=time)
     # NOTE / TODO: Keep x1 = f(x0) unrelaxed (beta = 1.0), also the first value of the variable-beta schedule.
@@ -548,6 +555,11 @@ class Anderson():
     converged = False
     if (abs(nrm) < self._tolerance) | (numFX >= self._max_solves): # fx is the number of transport solves up to this point
       converged = True
+    print(f"Norm = {abs(nrm)} | tolerance = {self._tolerance}")
+    
+    # Append residual
+    self._rs[max([float(key) for key in self._rs.keys()])].append(abs(nrm))
+    
     return converged
 
   def _update_matrices(self, G_k: np.ndarray, X_k: np.ndarray, d: tuple, k: int, m_k: int, g: list[ np.ndarray[tuple[int], float] ], x: list[ np.ndarray[tuple[int], float] ]) -> tuple[np.ndarray, np.ndarray]:
