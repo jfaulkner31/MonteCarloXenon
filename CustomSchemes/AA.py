@@ -555,11 +555,11 @@ class Anderson():
     converged = False
     if (abs(nrm) < self._tolerance) | (numFX >= self._max_solves): # fx is the number of transport solves up to this point
       converged = True
-    print(f"Norm = {abs(nrm)} | tolerance = {self._tolerance}")
-    
+    # print(f"Norm = {abs(nrm)} | tolerance = {self._tolerance}")
+
     # Append residual
     self._rs[max([float(key) for key in self._rs.keys()])].append(abs(nrm))
-    
+
     return converged
 
   def _update_matrices(self, G_k: np.ndarray, X_k: np.ndarray, d: tuple, k: int, m_k: int, g: list[ np.ndarray[tuple[int], float] ], x: list[ np.ndarray[tuple[int], float] ]) -> tuple[np.ndarray, np.ndarray]:

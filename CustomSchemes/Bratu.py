@@ -8,7 +8,7 @@ from scipy.linalg import solve_banded
 from CustomSchemes.AA import Anderson
 
 class BratuSolver(Anderson):
-    def __init__(self, mr: int, n_interior: int, lam, noise: float = 0.01, beta: float = 1.0, variable_beta = False, 
+    def __init__(self, mr: int, n_interior: int, lam, noise: float = 0.01, beta: float = 1.0, variable_beta = False,
                  rna_reg: float = 0, relax_rna: bool = False):
         """
         Parameters
@@ -67,7 +67,7 @@ class BratuSolver(Anderson):
         # RNA
         self._regularization = rna_reg
         self._relax_rna = relax_rna
-        
+
 
     def _solve_iteration(self, x: np.ndarray, **kwargs):
         """
@@ -103,7 +103,7 @@ class BratuSolver(Anderson):
         return x_new
     def solve_step(self, initial_x, **kwargs):
         return super().solve_step(initial_x, 1, None, None, None, None, 1.0, None, None, 1.0)
-    
+
     def _reset_model_npg(self, **kwargs):
       pass
     def deplete(self, **kwargs):
@@ -223,6 +223,8 @@ class BratuSolver(Anderson):
         - computes regularized coefficients,
         - makes one extrapolated update.
         """
+        self._x[-1] = copy.deepcopy(initial_x)
+
         x = np.asarray(initial_x, dtype=float).copy()
 
         # History of x_i, f_i = G_hat(x_i), and r_i = f_i - x_i.
@@ -238,7 +240,7 @@ class BratuSolver(Anderson):
 
             # One stochastic fixed-point evaluation.
             f = self._solve_iteration(x)
-            self._epsilon = self._epsilon/2
+            # self._epsilon = self._epsilon/2
 
             # Fixed-point residual for this particular noisy evaluation.
             r = f - x
@@ -294,6 +296,97 @@ class BratuSolver(Anderson):
             #
             # if np.linalg.norm(combined_residual) < self._tolerance:
             #     return x_next
+
+            x = x_next
+
+        return x
+
+    def solve_robbins_monro(self, initial_x: np.ndarray, p: float = 1) -> np.ndarray:
+        """
+        Solve the Bratu fixed-point problem using Robbins-Monro updates:
+
+            x_{k+1} = x_k + alpha_k * (G_hat(x_k) - x_k),
+            alpha_k = 1 / (k + 1),  k = 0, 1, ...
+
+        Each iteration calls _solve_iteration once, using the same additive
+        Gaussian noise and RNG stream as Anderson and RNA. The noise amplitude
+        stays fixed; the decreasing step size damps its effect on the iterate.
+        The first update is unrelaxed. The Anderson/RNA parameters (mr, beta,
+        variable_beta, rna_reg, relax_rna) do not affect this method.
+
+        Like online RNA, this uses the full _max_solves budget rather than
+        stopping on a noisy residual or a shrinking update. No initialize_step
+        call is required. Histories are replaced on each call: rm_iterates
+        includes initial_x, rm_residual_norms stores ||G_hat(x_k) - x_k||_2,
+        and rm_step_sizes stores alpha_k. The x property stores x_{k+1} under
+        iteration key k, matching online RNA.
+        """
+        x = np.asarray(initial_x, dtype=float).copy()
+        if x.shape != (self.n,):
+            raise ValueError(f"initial_x must have shape ({self.n},)")
+
+        self._x = {}
+        self.rm_iterates = [x.copy()]
+        self.rm_residual_norms = []
+        self.rm_step_sizes = []
+
+        for k in range(self._max_solves):
+            # Keep the raw noisy residual separate from the relaxed update.
+            f = self._solve_iteration(x)
+            r = f - x
+            # alpha = 1.0 / (k + 1) # RM averaging
+            alpha = 1 / (k+1)**p
+            x_next = x + alpha * r
+
+            self._x[k] = x_next.copy()
+            self.rm_iterates.append(x_next.copy())
+            self.rm_residual_norms.append(np.linalg.norm(r))
+            self.rm_step_sizes.append(alpha)
+
+            x = x_next
+
+        return x
+
+    def solve_picard(self, initial_x: np.ndarray) -> np.ndarray:
+        """
+        Solve the Bratu fixed-point problem using Robbins-Monro updates:
+
+            x_{k+1} = x_k + alpha_k * (G_hat(x_k) - x_k),
+            alpha_k = 1 / (k + 1),  k = 0, 1, ...
+
+        Each iteration calls _solve_iteration once, using the same additive
+        Gaussian noise and RNG stream as Anderson and RNA. The noise amplitude
+        stays fixed; the decreasing step size damps its effect on the iterate.
+        The first update is unrelaxed. The Anderson/RNA parameters (mr, beta,
+        variable_beta, rna_reg, relax_rna) do not affect this method.
+
+        Like online RNA, this uses the full _max_solves budget rather than
+        stopping on a noisy residual or a shrinking update. No initialize_step
+        call is required. Histories are replaced on each call: rm_iterates
+        includes initial_x, rm_residual_norms stores ||G_hat(x_k) - x_k||_2,
+        and rm_step_sizes stores alpha_k. The x property stores x_{k+1} under
+        iteration key k, matching online RNA.
+        """
+        x = np.asarray(initial_x, dtype=float).copy()
+        if x.shape != (self.n,):
+            raise ValueError(f"initial_x must have shape ({self.n},)")
+
+        self._x = {}
+        self.rm_iterates = [x.copy()]
+        self.rm_residual_norms = []
+        self.rm_step_sizes = []
+
+        for k in range(self._max_solves):
+            # Keep the raw noisy residual separate from the relaxed update.
+            f = self._solve_iteration(x)
+            r = f - x
+            alpha = self._beta
+            x_next = x + alpha * r
+
+            self._x[k] = x_next.copy()
+            self.rm_iterates.append(x_next.copy())
+            self.rm_residual_norms.append(np.linalg.norm(r))
+            self.rm_step_sizes.append(alpha)
 
             x = x_next
 
