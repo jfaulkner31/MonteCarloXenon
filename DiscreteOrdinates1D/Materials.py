@@ -7,10 +7,9 @@ before passing them to Material.
 """
 
 from __future__ import annotations
-
 from dataclasses import dataclass
-
 import numpy as np
+import copy
 
 
 @dataclass
@@ -26,6 +25,7 @@ class Nuclide:
   sigmaF: float
   sigmaT: float
   nubar: float
+  kappa: float
 
   def __post_init__(self):
     self.validate()
@@ -63,13 +63,22 @@ class Material:
   """
 
   nuclides: list[Nuclide]
+  
   number_densities: np.ndarray
   A: np.ndarray
+  L: np.ndarray
   name: str = ""
+  volume: float = None # volume in cm since this is 1D
 
   def __post_init__(self):
+    self.A = copy.deepcopy(self.A)
     self.nuclides = list(self.nuclides)
-    self.number_densities = np.array(self.number_densities, dtype=float, copy=True)
+    self.nuclides = copy.deepcopy(self.nuclides)
+    self.number_densities = np.array(copy.deepcopy(self.number_densities), dtype=float)
+
+    self._nuc_dict = {} # dict[nuc.name] -> idx in self.number_densities
+    for idx, nuc in enumerate(self.nuclides):
+      self._nuc_dict[nuc.name] = idx
     self.validate()
 
   def validate(self):
@@ -85,6 +94,12 @@ class Material:
         raise TypeError("Material.nuclides must contain Nuclide objects")
       nuclide.validate()
     self.number_densities = densities
+
+  def set_volume(self, volume: float):
+    self.volume = volume
+
+  def get_nuclide(self, name: float):
+    return self.number_densities[self._nuc_dict[name]]
 
   def macroscopic_cross_sections(self):
     """Return macroscopic sigmaA, sigmaF, sigmaTotal and effective nubar.

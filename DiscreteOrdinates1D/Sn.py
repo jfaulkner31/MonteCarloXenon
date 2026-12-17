@@ -70,8 +70,9 @@ class Cell:
   angular_flux: Optional[np.ndarray] = field(default=None, init=False, repr=False)
 
   def __post_init__(self):
+    self.set_volume()
     self.validate()
-
+    
   @property
   def width(self):
     return self.right - self.left
@@ -87,6 +88,10 @@ class Cell:
   @property
   def nuSigmaF(self):
     return self.nubar * self.sigmaF
+
+  def set_volume(self):
+    if self.material is not None:
+      self.material.set_volume(volume=self.width)
 
   def validate(self):
     if self.material is not None:
@@ -123,6 +128,9 @@ class SnResult:
   iterations: int
   k_error: float
   flux_error: float
+
+  def get_normalized_flux(self, factor: float = 1.0):
+    return self.scalar_flux * factor / np.sum(self.scalar_flux)
 
 
 class SnSolver:

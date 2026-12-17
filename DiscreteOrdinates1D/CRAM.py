@@ -1,5 +1,7 @@
 import numpy as np
 from scipy.linalg import expm
+import copy
+from DiscreteOrdinates1D.Materials import Material, Nuclide
 
 ALPHA16 = [+2.1248537104952237480e-16 + 0.0*1j,
          +5.0901521865224915650e-7 -2.4220017652852287970e-5*1j,
@@ -39,17 +41,59 @@ class CoupledDepleter():
   """
   Performs depletion of multiple mixtures at once using a block matrix.
   """
-  def __init__(self):
-    pass
-  def _solve():
-    """Solver"""
-    pass
-  def solve():
+  def __init__(self, power: float, materials: list[Material], flux: np.ndarray[float]):
+    self._Q = 200  * 1.60218e-13 # MeV per fission * Joules per MeV -> joules per fission
+    self._power = power # W/cm2 -> Watts per cm2 for a 1D problem (total power in problem)
+    self._materials: list[Material] = materials
+    self._flux: np.ndarray[float] = flux.copy()
+    self._mats_eos: list[Material] = None
+
+  def _set_flux(self):
+    """pass in the flux and it sets the fluxes internally using the power"""
+
+    # Compute a list of the current material powers
+    mat_powers = []
+    for midx, mat in enumerate(self._materials):
+      matPower = 0
+      for nidx, nuc in enumerate(mat.nuclides):
+        matPower += mat.volume * (nuc.kappa * 1.60218e-13) * nuc.sigmaF * mat.number_densities[nidx] * self._flux[midx]
+      mat_powers.append(matPower)
+    mat_powers = np.array(mat_powers)
+
+    # Normalize the flux now:
+    self._flux *= self._power / np.sum(mat_powers)
+
+  def get_nuclides_EOS(self, name: str):
+    nucs = []
+    for mat in self._mats_eos:
+      nucs.append(mat.get_nuclide(name=name))
+    return nucs
+  
+  def get_nuclides_BOS(self, name: str):
+    nucs = []
+    for mat in self._materials:
+      nucs.append(mat.get_nuclide(name=name))
+    return np.array(nucs)
+
+  def solve(self, dt: float) -> list[Material]:
     """
     Public solve function
     """
 
+    # Checks to make sure the solve is legal
 
+    # Normalize the fluxes according to the power
+    self._set_flux()
+
+    # Solve
+    mat_list = []
+    for midx, mat in enumerate(self._materials):
+      D = Depleter(A=mat.A*1e-24*self._flux[midx] - mat.L, dt=dt)
+      newMat = copy.deepcopy(mat) # expensive copy for big problems
+      newMat.number_densities = D.solve(mat.number_densities)
+      mat_list.append(newMat)
+    self._mats_eos = mat_list
+  
 class Depleter():
   """
   Performs depletion based on input.
